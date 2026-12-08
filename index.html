@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>INR Cash Denominator</title>
-<meta name="description" content="Free, open-source Indian rupee cash denomination slip. Count notes and coins, get the total in figures and words, and tally against your books.">
+<meta name="description" content="Free, open-source Indian rupee cash denomination slip. Count notes and coins, get the total in figures and words, and share a receipt image.">
 <meta name="theme-color" content="#202427">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
@@ -109,6 +109,15 @@ body{color:var(--ink);font-family:var(--mono);font-size:14px;line-height:1.45;-w
 .toast{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--primary);
   color:var(--on-primary);font:500 .85rem var(--ui);padding:8px 14px;border-radius:999px;z-index:6;max-width:calc(100% - 32px);text-align:center}
 :focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.sheet{position:fixed;inset:0;z-index:10;background:rgba(10,12,14,.72);display:flex;flex-direction:column;align-items:center;
+  padding-top:calc(16px + env(safe-area-inset-top,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.sheet .pv{flex:1;min-height:0;width:100%;max-width:420px;overflow:auto;display:flex;justify-content:center;align-items:flex-start}
+.sheet img{width:100%;height:auto;display:block;border-radius:4px}
+.sheet .tip{color:#e6e9eb;font:500 .8rem var(--ui);text-align:center;margin:10px 0}
+.sheet .acts{width:100%;max-width:420px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sheet .acts button{height:46px;border-radius:10px;font:600 .92rem var(--ui);cursor:pointer;border:1px solid #3a4248;background:#1a1f23;color:#e6e9eb}
+.sheet .acts button.primary{grid-column:1/-1;background:#fdfdfb;color:#202427;border-color:#fdfdfb}
 @media (prefers-reduced-motion: no-preference){.stamp{transition:transform .2s}}
 
 body{margin:0}
@@ -162,6 +171,16 @@ body{margin:0}
   </div>
 </nav>
 <div class="toast" id="toast" role="status" hidden></div>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="Receipt image">
+  <div class="pv"><img id="rcptImg" alt="Receipt image of the cash denomination slip"></div>
+  <p class="tip">Tip: you can also long-press the image to save it.</p>
+  <div class="acts">
+    <button type="button" class="primary" id="shareImg">Share image</button>
+    <button type="button" id="saveImg">Save image</button>
+    <button type="button" id="closeSheet">Close</button>
+  </div>
+</div>
 
 <script>
 const DENOMS=[
@@ -275,10 +294,90 @@ function copy(t){
     document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();toast(ok?'Slip copied':'Copy blocked on this device');};
   try{navigator.clipboard.writeText(t).then(()=>toast('Slip copied. Paste it in WhatsApp or email'),fb)}catch(e){fb()}
 }
-$('shareBtn').addEventListener('click',()=>{
-  const t=text();
-  if(navigator.share){navigator.share({title:'Cash Denomination Slip',text:t}).catch(err=>{if(err&&err.name==='AbortError')return;copy(t);});}
-  else copy(t);
+// ---- Receipt image (canvas) ----
+async function receiptBlob(){
+  try{await document.fonts.ready}catch(e){}
+  const r=calc(), W=576, P=34, SC=2, MAXH=4000;
+  const cv=document.createElement('canvas');cv.width=W*SC;cv.height=MAXH*SC;
+  const x=cv.getContext('2d');x.scale(SC,SC);
+  const INK='#1f2326', SOFT='#6b7278', RULE='#b9bec2', PAPER='#ffffff', MARGIN=18;
+  const F=(w,s)=>`${w} ${s}px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace`;
+  const L=MARGIN+P, R=W-MARGIN-P, QX=L+150;
+  let y=MARGIN+40;
+  x.fillStyle=PAPER;x.fillRect(MARGIN,MARGIN,W-2*MARGIN,MAXH);
+  const t=(s,px,font,col,align)=>{x.font=font;x.fillStyle=col||INK;x.textAlign=align||'left';x.textBaseline='alphabetic';x.fillText(s,px,y)};
+  const dash=()=>{y+=12;x.save();x.strokeStyle=RULE;x.lineWidth=1.5;x.setLineDash([6,5]);x.beginPath();x.moveTo(L,y);x.lineTo(R,y);x.stroke();x.restore();y+=24};
+  const wrap=(s,font,maxW)=>{x.font=font;const out=[];let line='';s.split(' ').forEach(w=>{const tr=line?line+' '+w:w;if(x.measureText(tr).width>maxW&&line){out.push(line);line=w}else line=tr});if(line)out.push(line);return out};
+  const row=(a,b,font,col)=>{t(a,L,font,col);t(b,R,font,col,'right');};
+
+  t('CASH DENOMINATION SLIP',W/2,F(600,14),INK,'center');y+=30;
+  if(S.biz){wrap(S.biz.toUpperCase(),F(700,22),R-L).forEach(l=>{t(l,W/2,F(700,22),INK,'center');y+=28});}
+  y+=4;
+  row('Slip no.',$('slipNo').textContent,F(400,15),SOFT);x.fillStyle=INK;t($('slipNo').textContent,R,F(500,15),INK,'right');y+=22;
+  row('Date',$('slipDate').textContent,F(400,15),SOFT);t($('slipDate').textContent,R,F(500,15),INK,'right');y+=22;
+  row('Time',$('slipTime').textContent,F(400,15),SOFT);t($('slipTime').textContent,R,F(500,15),INK,'right');
+  dash();
+  t('DENOM',L,F(600,13),SOFT);t('QTY',QX,F(600,13),SOFT);t('AMOUNT',R,F(600,13),SOFT,'right');y+=8;
+  let last='',any=false;
+  DENOMS.forEach(d=>{const q=+S.counts[id(d)]||0;if(!q)return;any=true;
+    if(d.k!==last){y+=24;t(d.k==='note'?'NOTES':'COINS',L,F(700,13));last=d.k;}
+    y+=26;t('₹'+d.v,L,F(600,17));t('× '+num(q),QX,F(500,17));t(rs(q*d.v),R,F(500,17),INK,'right');});
+  if(!any){y+=26;t('No cash entered',L,F(400,15),SOFT);}
+  dash();
+  t(`Notes (${num(r.np)} pcs)`,L,F(400,15));t(rs(r.na),R,F(500,15),INK,'right');y+=22;
+  t(`Coins (${num(r.cp)} pcs)`,L,F(400,15));t(rs(r.ca),R,F(500,15),INK,'right');
+  y+=14;x.fillStyle=INK;x.fillRect(L,y,R-L,2);x.fillRect(L,y+5,R-L,2);y+=40;
+  t('TOTAL',L,F(700,18));t(rs(r.t),R,F(700,30),INK,'right');y+=28;
+  wrap(words(r.t).toUpperCase(),F(500,13),R-L).forEach(l=>{t(l,L,F(500,13));y+=19});
+  if(r.has){
+    y-=8;dash();
+    t('Expected',L,F(400,15));t(rs(+S.expected),R,F(500,15),INK,'right');y+=22;
+    const ok=Math.abs(r.diff)<0.005, lab=ok?'Difference':(r.diff>0?'Excess':'Short');
+    t(lab,L,F(600,15));t(ok?rs(0):(r.diff>0?'+':'−')+rs(Math.abs(r.diff)),R,F(700,15),INK,'right');
+    y+=46;const col=ok?'#1d7a52':'#b3261e', word=ok?'TALLIED':(r.diff>0?'EXCESS':'SHORT');
+    x.save();x.translate(W/2,y);x.rotate(-6*Math.PI/180);x.strokeStyle=col;x.lineWidth=3;
+    x.font=F(700,22);const tw=x.measureText(word).width+40, th=ok?44:58;
+    x.strokeRect(-tw/2,-th/2,tw,th);x.fillStyle=col;x.textAlign='center';x.textBaseline='middle';
+    x.fillText(word,0,ok?0:-8);if(!ok){x.font=F(600,13);x.fillText(rs(Math.abs(r.diff)),0,16);}x.restore();y+=34;
+  }
+  y+=44;const cw=(R-L-30)/2;
+  [[S.countedBy,'COUNTED BY',L],[S.verifiedBy,'VERIFIED BY',L+cw+30]].forEach(([n,lab,sx])=>{
+    if(n){x.font=F(500,14);x.fillStyle=INK;x.textAlign='center';x.fillText(n,sx+cw/2,y-6)}
+    x.fillStyle=INK;x.fillRect(sx,y,cw,1.5);x.font=F(600,11);x.fillStyle=SOFT;x.textAlign='center';x.fillText(lab,sx+cw/2,y+20);});
+  y+=56;t('Generated with INR Cash Denominator',W/2,F(400,11),SOFT,'center');y+=30;
+  const H=y+MARGIN;
+  // zig-zag bottom edge
+  const out=document.createElement('canvas');out.width=W*SC;out.height=(H+12)*SC;const o=out.getContext('2d');
+  o.fillStyle='#e3e6e8';o.fillRect(0,0,out.width,out.height);
+  o.drawImage(cv,0,0,W*SC,(H-MARGIN)*SC,0,0,W*SC,(H-MARGIN)*SC);
+  o.scale(SC,SC);o.fillStyle=PAPER;o.beginPath();const tooth=12;o.moveTo(MARGIN,H-MARGIN);
+  for(let px=MARGIN;px<W-MARGIN;px+=tooth){o.lineTo(Math.min(px+tooth/2,W-MARGIN),H-MARGIN+8);o.lineTo(Math.min(px+tooth,W-MARGIN),H-MARGIN);}
+  o.closePath();o.fill();
+  return new Promise(res=>out.toBlob(b=>res(b),'image/png'));
+}
+let imgBlob=null,imgUrl=null;
+const fname=()=>'Cash-slip-'+$('slipNo').textContent+'.png';
+$('shareBtn').addEventListener('click',async()=>{
+  const b=$('shareBtn');b.disabled=true;b.textContent='Preparing…';
+  try{
+    imgBlob=await receiptBlob();
+    if(imgUrl)URL.revokeObjectURL(imgUrl);imgUrl=URL.createObjectURL(imgBlob);
+    $('rcptImg').src=imgUrl;$('sheet').hidden=false;
+  }catch(e){toast('Could not create the image');}
+  b.disabled=false;b.textContent='Share slip';
+});
+$('closeSheet').addEventListener('click',()=>{$('sheet').hidden=true});
+$('shareImg').addEventListener('click',async()=>{
+  if(!imgBlob)return;
+  const file=new File([imgBlob],fname(),{type:'image/png'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Cash Denomination Slip'});return;}
+  }catch(err){if(err&&err.name==='AbortError')return;}
+  toast('Sharing images is not available here. Use Save image or long-press it.');
+});
+$('saveImg').addEventListener('click',()=>{
+  if(!imgUrl)return;const a=document.createElement('a');a.href=imgUrl;a.download=fname();document.body.appendChild(a);a.click();a.remove();
+  toast('Saving image. If nothing happens, long-press the image.');
 });
 
 build();fill();calc();
