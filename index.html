@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>INR Cash Denominator</title>
+<meta name="description" content="Free, open-source Indian rupee cash denomination slip. Count notes and coins, get the total in figures and words, and tally against your books.">
+<meta name="theme-color" content="#202427">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cash Slip">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@500;600&display=swap">
+<style>
+/* Layout: a single thermal-paper bill centred on a desk surface; actions live in a bar pinned to the bottom of the phone screen */
+:root{
+  --desk:#d9dee2; --desk-ink:#3a4248;
+  --paper:#fdfdfb; --ink:#202427; --ink-soft:#6b7278; --rule:#b9bec2;
+  --ok:#1d7a52; --bad:#b3261e;
+  --bar:#ffffff; --bar-fg:#202427; --bar-line:#c9ced2; --primary:#202427; --on-primary:#fdfdfb;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --ui:"Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --desk:#0f1316; --desk-ink:#9aa3a9; --paper:#ecede8;
+  --bar:#1a1f23; --bar-fg:#e6e9eb; --bar-line:#2c3338; --primary:#ecede8; --on-primary:#15191c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --desk:#0f1316; --desk-ink:#9aa3a9; --paper:#ecede8;
+  --bar:#1a1f23; --bar-fg:#e6e9eb; --bar-line:#2c3338; --primary:#ecede8; --on-primary:#15191c; color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{background:var(--desk)}
+body{color:var(--ink);font-family:var(--mono);font-size:14px;line-height:1.45;-webkit-tap-highlight-color:transparent}
+.desk{padding-block:28px 120px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.hint{max-width:420px;margin:0 auto 14px;color:var(--desk-ink);font-family:var(--ui);font-size:.82rem;text-align:center}
+
+.slip{position:relative;max-width:420px;margin:0 auto;background:var(--paper);color:var(--ink);padding:26px 18px 30px;
+  filter:drop-shadow(0 6px 14px rgba(0,0,0,.18))}
+.slip::before,.slip::after{content:"";position:absolute;left:0;right:0;height:10px;background-size:14px 10px;background-repeat:repeat-x}
+.slip::before{top:-10px;background:conic-gradient(from -45deg at 50% 100%,var(--paper) 90deg,transparent 0) 0 0/14px 10px repeat-x}
+.slip::after{bottom:-10px;background:conic-gradient(from 135deg at 50% 0,var(--paper) 90deg,transparent 0) 0 0/14px 10px repeat-x}
+
+.c{text-align:center}
+.kicker{font-size:.72rem;letter-spacing:.22em;font-weight:600}
+.biz{display:block;width:100%;border:0;background:transparent;color:var(--ink);font:700 1.25rem var(--mono);text-align:center;
+  text-transform:uppercase;padding:4px 0;margin:4px 0 2px;border-bottom:1px dashed transparent}
+.biz:focus{outline:none;border-bottom-color:var(--rule)}
+.biz::placeholder{color:var(--ink-soft);opacity:.7}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;font-size:.82rem;margin-top:12px}
+.meta dt{color:var(--ink-soft)} .meta dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+
+.cut{border:0;border-top:1.5px dashed var(--rule);margin:12px 0}
+.dbl{border:0;border-top:3px double var(--ink);margin:12px 0 8px}
+.cols,.row,.sub{display:grid;grid-template-columns:62px auto minmax(0,1fr);align-items:center;gap:8px}
+.cols{font-size:.72rem;letter-spacing:.12em;color:var(--ink-soft);font-weight:600}
+.cols span:nth-child(2){text-align:center}
+.cols span:last-child,.amt{text-align:right}
+.sec{font-size:.72rem;letter-spacing:.18em;font-weight:700;margin:12px 0 4px}
+.row{padding:3px 0}
+.den{font-weight:600;font-size:.98rem;white-space:nowrap}
+.den small{color:var(--ink-soft);font-weight:400}
+.qty{display:flex;align-items:center;gap:2px}
+.qty button{width:34px;height:34px;border-radius:50%;border:1px solid var(--rule);background:transparent;color:var(--ink);
+  font:500 1.05rem var(--mono);cursor:pointer;display:grid;place-items:center;padding:0}
+.qty button:active{background:var(--ink);color:var(--paper)}
+.qty input{width:3.4em;height:34px;border:0;border-bottom:1.5px dotted var(--rule);background:transparent;color:var(--ink);
+  text-align:center;font:600 1rem var(--mono);font-variant-numeric:tabular-nums;-moz-appearance:textfield;border-radius:0}
+.qty input:focus{outline:none;border-bottom:1.5px solid var(--ink)}
+.qty input::-webkit-outer-spin-button,.qty input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.amt{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
+.row.zero .amt{color:var(--ink-soft);opacity:.55}
+.sub{font-size:.88rem;padding:2px 0}
+.sub span:nth-child(2){color:var(--ink-soft);text-align:center}
+
+.total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.total b{font-size:1rem;letter-spacing:.14em}
+.total output{font-size:1.9rem;font-weight:700;font-variant-numeric:tabular-nums;word-break:break-all}
+.words{font-size:.78rem;text-transform:uppercase;letter-spacing:.03em;margin-top:4px;color:var(--ink)}
+
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.88rem;padding:3px 0}
+.line input{width:9em;border:0;border-bottom:1.5px dotted var(--rule);background:transparent;color:var(--ink);text-align:right;
+  font:600 .95rem var(--mono);font-variant-numeric:tabular-nums;padding:4px 0;border-radius:0;-moz-appearance:textfield}
+.line input::-webkit-outer-spin-button,.line input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.line input:focus{outline:none;border-bottom-color:var(--ink)}
+.stampwrap{display:flex;justify-content:center;padding:10px 0 2px}
+.stamp{display:inline-block;border:2.5px solid currentColor;border-radius:6px;padding:4px 14px;font-weight:700;letter-spacing:.16em;
+  font-size:1rem;transform:rotate(-6deg);opacity:.85;text-transform:uppercase}
+.stamp.ok{color:var(--ok)} .stamp.bad{color:var(--bad)}
+.stamp small{display:block;font-size:.7rem;letter-spacing:.06em;text-align:center}
+
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px}
+.sign label{display:block;font-size:.7rem;letter-spacing:.12em;color:var(--ink-soft);text-align:center;margin-top:4px}
+.sign input{width:100%;border:0;border-bottom:1px solid var(--ink);background:transparent;color:var(--ink);text-align:center;
+  font:500 .9rem var(--mono);padding:4px 0;border-radius:0}
+.sign input:focus{outline:none}
+.foot{font-size:.7rem;color:var(--ink-soft);text-align:center;margin-top:18px;line-height:1.5}
+
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bar);border-top:1px solid var(--bar-line);z-index:5;
+  padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.bar .in{max-width:420px;margin:0 auto;display:flex;gap:10px}
+.bar button{flex:1;height:46px;border-radius:10px;font:600 .95rem var(--ui);cursor:pointer;border:1px solid var(--bar-line);
+  background:transparent;color:var(--bar-fg)}
+.bar button.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.bar button.armed{border-color:var(--bad);color:var(--bad)}
+.toast{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--primary);
+  color:var(--on-primary);font:500 .85rem var(--ui);padding:8px 14px;border-radius:999px;z-index:6;max-width:calc(100% - 32px);text-align:center}
+:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+@media (prefers-reduced-motion: no-preference){.stamp{transition:transform .2s}}
+
+body{margin:0}
+[hidden]{display:none!important}
+:root{padding-top:env(safe-area-inset-top,0px)}
+</style>
+</head>
+<body>
+<main class="desk">
+  <p class="hint" id="sampleNote">Sample counts shown. Tap <b>New slip</b> to start your own.</p>
+
+  <article class="slip" aria-label="Cash denomination slip">
+    <div class="c kicker">CASH DENOMINATION SLIP</div>
+    <input class="biz" id="biz" type="text" placeholder="Your business name" aria-label="Business or counter name" autocomplete="organization">
+    <dl class="meta">
+      <dt>Slip no.</dt><dd id="slipNo"></dd>
+      <dt>Date</dt><dd id="slipDate"></dd>
+      <dt>Time</dt><dd id="slipTime"></dd>
+    </dl>
+
+    <hr class="cut">
+    <div class="cols"><span>DENOM</span><span>QTY</span><span>AMOUNT</span></div>
+    <div id="lines"></div>
+
+    <hr class="cut">
+    <div class="sub"><span>Notes</span><span id="np">0 pcs</span><span class="amt" id="na">₹0</span></div>
+    <div class="sub"><span>Coins</span><span id="cp">0 pcs</span><span class="amt" id="ca">₹0</span></div>
+
+    <hr class="dbl">
+    <div class="total"><b>TOTAL</b><output id="total">₹0</output></div>
+    <div class="words" id="words">Rupees Zero Only</div>
+
+    <hr class="cut">
+    <div class="line"><label for="expected">Expected (as per books)</label><input id="expected" type="number" inputmode="decimal" min="0" placeholder="₹ —"></div>
+    <div class="line" id="diffLine" hidden><span id="diffLabel">Difference</span><b id="diffAmt"></b></div>
+    <div class="stampwrap" id="stampWrap" hidden><span class="stamp" id="stamp"></span></div>
+
+    <div class="sign">
+      <div><input id="countedBy" type="text" aria-label="Counted by"><label for="countedBy">COUNTED BY</label></div>
+      <div><input id="verifiedBy" type="text" aria-label="Verified by"><label for="verifiedBy">VERIFIED BY</label></div>
+    </div>
+
+    <p class="foot">₹2000 notes withdrawn from circulation in 2023, still legal tender.<br>— Generated with INR Cash Denominator —</p>
+  </article>
+</main>
+
+<nav class="bar" aria-label="Slip actions">
+  <div class="in">
+    <button type="button" id="newBtn">New slip</button>
+    <button type="button" class="primary" id="shareBtn">Share slip</button>
+  </div>
+</nav>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+const DENOMS=[
+  {v:500,k:'note'},{v:200,k:'note'},{v:100,k:'note'},{v:50,k:'note'},{v:20,k:'note'},{v:10,k:'note'},{v:2000,k:'note',old:1},
+  {v:20,k:'coin'},{v:10,k:'coin'},{v:5,k:'coin'},{v:2,k:'coin'},{v:1,k:'coin'}];
+const id=d=>d.k+'-'+d.v;
+const SAMPLE={'note-500':12,'note-200':5,'note-100':18,'note-50':7,'note-20':9,'note-10':14,'coin-10':6,'coin-5':8,'coin-2':5,'coin-1':3};
+const KEY='inr-slip-v2';
+const $=s=>document.getElementById(s);
+const rs=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+const num=n=>n.toLocaleString('en-IN');
+
+const ONES=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+const TENS=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+const two=n=>n<20?ONES[n]:TENS[Math.floor(n/10)]+(n%10?' '+ONES[n%10]:'');
+const three=n=>{const h=Math.floor(n/100),r=n%100;return [h?ONES[h]+' Hundred':'',r?two(r):''].filter(Boolean).join(' ')};
+function indian(n){
+  if(n===0) return 'Zero';
+  const out=[];const cr=Math.floor(n/1e7);n%=1e7;
+  if(cr) out.push((cr<1000?three(cr):indian(cr))+' Crore');
+  const l=Math.floor(n/1e5);n%=1e5;if(l)out.push(two(l)+' Lakh');
+  const t=Math.floor(n/1e3);n%=1e3;if(t)out.push(two(t)+' Thousand');
+  if(n)out.push(three(n));
+  return out.join(' ');
+}
+const words=n=>'Rupees '+indian(Math.floor(n))+' Only';
+
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+const fresh=sample=>({counts:sample?{...SAMPLE}:{},expected:'',countedBy:'',verifiedBy:'',biz:(S&&S.biz)||'',created:Date.now(),sample:!!sample});
+if(!S||!S.counts) S=fresh(true);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+function build(){
+  let h='',last='';
+  DENOMS.forEach((d,i)=>{
+    if(d.k!==last){h+=`<div class="sec">${d.k==='note'?'NOTES':'COINS'}</div>`;last=d.k;}
+    const k=id(d);
+    h+=`<div class="row" id="r-${k}">
+      <span class="den">₹${d.v}${d.old?'<small>*</small>':''}</span>
+      <span class="qty">
+        <button type="button" data-k="${k}" data-d="-1" aria-label="One less ₹${d.v} ${d.k}">−</button>
+        <input id="q-${k}" data-k="${k}" data-i="${i}" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-label="Number of ₹${d.v} ${d.k}s">
+        <button type="button" data-k="${k}" data-d="1" aria-label="One more ₹${d.v} ${d.k}">+</button>
+      </span>
+      <span class="amt" id="a-${k}">₹0</span></div>`;
+  });
+  $('lines').innerHTML=h;
+}
+function fill(){
+  DENOMS.forEach(d=>{$('q-'+id(d)).value=S.counts[id(d)]||''});
+  $('expected').value=S.expected; $('countedBy').value=S.countedBy; $('verifiedBy').value=S.verifiedBy; $('biz').value=S.biz;
+  const c=new Date(S.created), p=x=>String(x).padStart(2,'0');
+  $('slipNo').textContent='CD-'+String(c.getFullYear()).slice(2)+p(c.getMonth()+1)+p(c.getDate())+'-'+p(c.getHours())+p(c.getMinutes());
+  $('slipDate').textContent=c.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  $('slipTime').textContent=c.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+}
+function calc(){
+  let na=0,ca=0,np=0,cp=0;
+  DENOMS.forEach(d=>{const k=id(d),q=Math.max(0,Math.floor(+S.counts[k]||0)),a=q*d.v;
+    if(d.k==='note'){na+=a;np+=q}else{ca+=a;cp+=q}
+    $('a-'+k).textContent=rs(a); $('r-'+k).classList.toggle('zero',!q);});
+  const t=na+ca;
+  $('na').textContent=rs(na);$('ca').textContent=rs(ca);$('np').textContent=num(np)+' pcs';$('cp').textContent=num(cp)+' pcs';
+  $('total').textContent=rs(t);$('words').textContent=words(t);
+  const has=S.expected!=='';
+  $('diffLine').hidden=$('stampWrap').hidden=!has;
+  let diff=0;
+  if(has){diff=t-(+S.expected);const st=$('stamp');
+    if(Math.abs(diff)<0.005){$('diffLabel').textContent='Difference';$('diffAmt').textContent=rs(0);st.className='stamp ok';st.innerHTML='Tallied';}
+    else if(diff>0){$('diffLabel').textContent='Excess';$('diffAmt').textContent='+'+rs(diff);st.className='stamp bad';st.innerHTML=`Excess<small>${rs(diff)}</small>`;}
+    else{$('diffLabel').textContent='Short';$('diffAmt').textContent='−'+rs(-diff);st.className='stamp bad';st.innerHTML=`Short<small>${rs(-diff)}</small>`;}}
+  $('sampleNote').hidden=!S.sample;
+  return {t,na,ca,np,cp,diff,has};
+}
+const touch=()=>{if(S.sample){S.sample=false}save();calc();};
+
+const lines=$('lines');
+lines.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;S.counts[k]=e.target.value===''?0:Math.max(0,Math.floor(+e.target.value));touch();});
+lines.addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(!b)return;const k=b.dataset.k;
+  S.counts[k]=Math.max(0,(+S.counts[k]||0)+(+b.dataset.d));$('q-'+k).value=S.counts[k]||'';touch();});
+lines.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT')return;e.preventDefault();
+  const n=DENOMS[+e.target.dataset.i+1];const el=n?$('q-'+id(n)):$('expected');el.focus();});
+lines.addEventListener('focusin',e=>{if(e.target.tagName==='INPUT')setTimeout(()=>e.target.select(),0)});
+['expected','countedBy','verifiedBy','biz'].forEach(f=>$(f).addEventListener('input',e=>{S[f]=e.target.value;touch();}));
+
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2400);}
+
+let armed=null;
+$('newBtn').addEventListener('click',()=>{
+  const b=$('newBtn');
+  if(!armed){b.textContent='Tap again to clear';b.classList.add('armed');armed=setTimeout(()=>{armed=null;b.textContent='New slip';b.classList.remove('armed')},3000);return;}
+  clearTimeout(armed);armed=null;b.textContent='New slip';b.classList.remove('armed');
+  S=fresh(false);save();fill();calc();window.scrollTo({top:0,behavior:'smooth'});toast('New slip started');
+});
+
+function text(){
+  const r=calc(),L=[];const W=32,pad=(a,b)=>a+' '.repeat(Math.max(1,W-a.length-b.length))+b;
+  L.push('CASH DENOMINATION SLIP');if(S.biz)L.push(S.biz.toUpperCase());
+  L.push('Slip: '+$('slipNo').textContent,'Date: '+$('slipDate').textContent+'  '+$('slipTime').textContent,'-'.repeat(W));
+  let last='';DENOMS.forEach(d=>{const q=+S.counts[id(d)]||0;if(!q)return;
+    if(d.k!==last){L.push(d.k==='note'?'NOTES':'COINS');last=d.k;}
+    L.push(pad(`₹${d.v} x ${num(q)}`,rs(q*d.v)));});
+  L.push('-'.repeat(W),pad(`Notes (${num(r.np)} pcs)`,rs(r.na)),pad(`Coins (${num(r.cp)} pcs)`,rs(r.ca)),'='.repeat(W),pad('TOTAL',rs(r.t)),words(r.t));
+  if(r.has){L.push('-'.repeat(W),pad('Expected',rs(+S.expected)),Math.abs(r.diff)<0.005?'Status: TALLIED':pad(r.diff>0?'Excess':'Short',rs(Math.abs(r.diff))));}
+  if(S.countedBy)L.push('Counted by: '+S.countedBy);if(S.verifiedBy)L.push('Verified by: '+S.verifiedBy);
+  return L.join('\n');
+}
+function copy(t){
+  const fb=()=>{const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';
+    document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();toast(ok?'Slip copied':'Copy blocked on this device');};
+  try{navigator.clipboard.writeText(t).then(()=>toast('Slip copied. Paste it in WhatsApp or email'),fb)}catch(e){fb()}
+}
+$('shareBtn').addEventListener('click',()=>{
+  const t=text();
+  if(navigator.share){navigator.share({title:'Cash Denomination Slip',text:t}).catch(err=>{if(err&&err.name==='AbortError')return;copy(t);});}
+  else copy(t);
+});
+
+build();fill();calc();
+</script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})});}
+</script>
+</body>
+</html>
